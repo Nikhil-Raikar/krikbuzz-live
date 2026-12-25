@@ -108,3 +108,10 @@ test('ask: an LLM cannot smuggle in an unknown player or an unknown intent', asy
   assert.equal(await classify(lying('{"intent":"make_up_stats"}'), 'give me something juicy'), null);
   assert.equal(await classify(lying('{"intent":"batter_stats","player":"Aarav Rathore"}'), 'how is the opener going'), null);
 });
+
+test('ask: every suggested question works without an LLM', async () => {
+  const src = (await import('node:fs')).readFileSync('web/src/components/Ask.tsx', 'utf8');
+  const suggestions = [...src.match(/const SUGGESTIONS = \[(.*)\];/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  assert.ok(suggestions.length >= 5);
+  for (const q of [...suggestions, 'What happened in last over?']) assert.ok(ruleIntent(q), q);
+});

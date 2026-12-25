@@ -28,7 +28,7 @@ over overs partnership please probability rate remaining required requirement re
 scorer scores scoring show situation six sixes so stand stats strike striker taken target team tell that the their
 them there they this to top total up was we what whats which who whos wicket wickets win winning won with
 first second 1st 2nd and crr rrr economical expensive average played playing so there going far
-  been were was fallen given taken take any yet at for today this many much down gone`.split(/\s+/));
+  been were was fallen given taken take happened happen any yet at for today this many much down gone`.split(/\s+/));
 
 export function findPlayer(q: string): string | undefined {
   const words: string[] = q.toLowerCase().match(/[a-z]+/g) ?? [];
