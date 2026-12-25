@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+**Live demo:** https://krikbuzz-live-kl3y.onrender.com/
+
 A real-time cricket match centre with a self-running demo match (`demo`), AI features and a mobile-first PWA.
 Teams and players are fictional.
 
