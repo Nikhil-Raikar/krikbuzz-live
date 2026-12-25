@@ -31,7 +31,7 @@ export async function summarise(llm: Llm, balls: Ball[]): Promise<Summary> {
   const facts = [base, ...h.highlights].join(' ');
   const text = await llm.chat(
     'Write a 2 sentence cricket innings summary. Use only the facts given; add no other numbers, names or claims. Plain text.',
-    facts, { timeoutMs: 8000, maxTokens: 800 });
+    facts, { purpose: 'summary', timeoutMs: 10_000, maxTokens: 1000 });
   const ok = !!text && text.length < 400 && isGrounded(text, numbersIn(facts), h.names);
   return {
     game: last.game, innings: last.innings, title: h.title, highlights: h.highlights,

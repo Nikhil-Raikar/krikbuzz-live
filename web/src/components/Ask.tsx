@@ -6,7 +6,7 @@ const Recognition: any = (window as any).SpeechRecognition ?? (window as any).we
 
 export function Ask({ matchId, striker, session, needLogin }: { matchId: string; striker: string; session: Session | null; needLogin: () => void }) {
   const [q, setQ] = useState('');
-  const [log, setLog] = useState<{ q: string; a: string; refused?: boolean }[]>([]);
+  const [log, setLog] = useState<{ q: string; a: string; refused?: boolean; source?: string }[]>([]);
   const [state, setState] = useState<'idle' | 'thinking' | 'listening'>('idle');
   const [error, setError] = useState('');
 
@@ -16,7 +16,7 @@ export function Ask({ matchId, striker, session, needLogin }: { matchId: string;
     setState('thinking'); setError('');
     try {
       const r = await api(`/matches/${matchId}/ask`, { token: session.token, body: { question } });
-      setLog(l => [{ q: question, a: r.answer, refused: r.refused }, ...l].slice(0, 20));
+      setLog(l => [{ q: question, a: r.answer, refused: r.refused, source: r.source }, ...l].slice(0, 20));
       setQ('');
       if (spoken && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(r.answer)); }
     } catch (e: any) { setError(e.message); }
@@ -48,7 +48,7 @@ export function Ask({ matchId, striker, session, needLogin }: { matchId: string;
       {error && <p className="error" role="alert">{error}</p>}
       <ol className="answers" aria-live="polite">
         {!log.length && <li className="empty-state">Tap a question above to try it.</li>}
-        {log.map((x, i) => <li key={log.length - i}><p className="q">{x.q}</p><p className={x.refused ? 'muted' : ''}>{x.a}</p></li>)}
+        {log.map((x, i) => <li key={log.length - i}><p className="q">{x.q}</p><p className={x.refused ? 'muted' : ''}>{x.a}{!x.refused && <span className="tag">{x.source === 'stats' ? 'Match stats' : `${x.source} AI + match stats`}</span>}</p></li>)}
       </ol>
     </div>
   );

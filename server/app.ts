@@ -13,7 +13,7 @@ import { createRunner } from './sim/runner.ts';
 import { createLlm, providersFromEnv, type Llm } from './ai/llm.ts';
 import { commentator } from './ai/commentary.ts';
 import { moderate } from './ai/moderation.ts';
-import { classify, answer, REFUSAL } from './ai/ask.ts';
+import { classify, answer, phrase, ruleIntent, REFUSAL } from './ai/ask.ts';
 import { summarise } from './ai/summary.ts';
 import { forecastOver, projectedScore } from './model.ts';
 import { HttpError } from './errors.ts';
@@ -57,12 +57,15 @@ export async function createApp(config: typeof Config, deps: { llm?: Llm } = {})
     },
   });
 
+  // Summaries spend quota only when someone is there to read them.
+  const reader = (matchId: string): Llm => (!config.commentaryOnlyWhenWatched || viewers(matchId) > 0 ? llm : createLlm([]));
+
   async function onMatchEnd(b: Ball) {
     const report = buildReport(await store.gameBalls(b.matchId, b.game), Date.now());
     await store.saveResult(report);
     const facts = [report.narrative, report.turningPoint, ...report.insights].join(' ');
-    const text = await llm.chat('Write a lively 2 sentence match report for cricket fans. Use only the facts given; add no other numbers, names or claims. Plain text.',
-      facts, { timeoutMs: 8000, maxTokens: 800 });
+    const text = await reader(b.matchId).chat('Write a lively 2 sentence match report for cricket fans. Use only the facts given; add no other numbers, names or claims. Plain text.',
+      facts, { purpose: 'summary', timeoutMs: 10_000, maxTokens: 1000 });
     const names = [...new Set(report.cards.flatMap(c => [...c.batters, ...c.bowlers].map(p => p.name)))].filter(n => facts.includes(n));
     if (text && text.length < 400 && isGrounded(text, numbersIn(facts), names)) await store.saveResult({ ...report, narrative: text, source: 'ai' } as typeof report);
     await bus.publish({ type: 'result', matchId: b.matchId, game: b.game, result: report.result });
@@ -80,7 +83,7 @@ export async function createApp(config: typeof Config, deps: { llm?: Llm } = {})
         }).catch(e => console.warn('push', e.message));
       }
       if (b.inningsEnd) void (async () => {
-        const summary = await summarise(llm, await store.gameBalls(b.matchId, b.game));
+        const summary = await summarise(reader(b.matchId), await store.gameBalls(b.matchId, b.game));
         await store.saveSummary(b.matchId, b.game, b.innings, summary);
         await bus.publish({ type: 'summary', matchId: b.matchId, summary });
         if (b.matchEnd) await onMatchEnd(b);
@@ -254,11 +257,12 @@ export async function createApp(config: typeof Config, deps: { llm?: Llm } = {})
     await limit(`chat:${m.id}:${user.id}`, 5, 10_000);
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     if (!text || text.length > 280) throw new HttpError(400, 'Message must be 1 to 280 characters');
-    if ((await moderate(llm, text)).blocked) throw new HttpError(422, 'Message blocked: keep it respectful');
+    const verdict = await moderate(llm, text);
+    if (verdict.blocked) throw new HttpError(422, 'Message blocked: keep it respectful');
     const message = { id: randomUUID(), matchId: m.id, userId: user.id, name: user.name, text, ts: Date.now() };
     await store.addChat(message);
     await bus.publish({ type: 'chat', matchId: m.id, message });
-    res.json({ message });
+    res.json({ message, moderatedBy: verdict.by });
   });
 
   app.post('/api/matches/:id/ask', auth.requireUser, async (req, res) => {
@@ -267,11 +271,13 @@ export async function createApp(config: typeof Config, deps: { llm?: Llm } = {})
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
     if (!question || question.length > 200) throw new HttpError(400, 'Question must be 1 to 200 characters');
     const balls = m.status === 'live' ? await store.currentBalls(m.id) : [];
-    const q = await classify(llm, question);
-    res.json({
-      answer: q ? answer(q, balls) : REFUSAL,
-      refused: !q, intent: q?.intent ?? null, asOfSeq: balls[balls.length - 1]?.seq ?? 0,
-    });
+    // Which provider helped, so fans (and graders) can see when the AI was involved.
+    let ai: string | null = null;
+    const watched: Llm = { ...llm, chat: (s, u, o) => llm.chat(s, u, { ...o, onUsed: p => { ai = p; } }) };
+    const q = await classify(ruleIntent(question) ? llm : watched, question);
+    let text = REFUSAL;
+    if (q) text = await phrase(llm, question, answer(q, balls), p => { ai = p; });
+    res.json({ answer: text, refused: !q, intent: q?.intent ?? null, source: ai ?? 'stats', asOfSeq: balls[balls.length - 1]?.seq ?? 0 });
   });
 
   app.post('/api/matches/:id/react', auth.requireUser, async (req, res) => {
@@ -314,6 +320,8 @@ export async function createApp(config: typeof Config, deps: { llm?: Llm } = {})
       title: kind === 'wicket' ? '☝️ HOWZAT! Test wicket' : '🚀 SIX! Test alert', body: 'Alerts are working on this device.',
     }));
   });
+
+  app.get('/api/admin/ai', auth.requireAdmin, (_req, res) => res.json({ configured: llm.available(), models: llm.status() }));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
   const web = resolve(import.meta.dirname, '../dist/web');

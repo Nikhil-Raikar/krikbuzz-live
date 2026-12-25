@@ -16,7 +16,7 @@ export const config = {
   simulator: e.SIMULATOR !== 'off',
   adminEmail: (e.ADMIN_EMAIL || '').toLowerCase(),
   adminPassword: e.ADMIN_PASSWORD || '',
-  commentaryBatchMs: Number(e.COMMENTARY_BATCH_MS || 8000),
+  commentaryBatchMs: Number(e.COMMENTARY_BATCH_MS || 15000),
   commentaryOnlyWhenWatched: e.COMMENTARY_ONLY_WHEN_WATCHED !== 'false',
   seedHistory: e.SEED_HISTORY !== 'false',
   llmDailyLimit: Number(e.LLM_DAILY_LIMIT || 450),

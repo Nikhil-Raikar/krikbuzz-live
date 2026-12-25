@@ -91,6 +91,10 @@ React PWA ──REST──▶ Express API ──▶ Postgres / SQLite
 - The demo loops: each match is a new `game`, and `seq` never resets.
 - Every ball has an instant template line. With an LLM key, an AI line replaces it a few seconds later and is tagged "AI".
   Balls stay on the template line when the LLM is over budget, fails the fact check, or nobody is watching.
+- With Groq, Ask, moderation and commentary each use their own model and budget. `npm run check:ai` tests all three,
+  and `GET /api/admin/ai` (admin) shows calls and the last error per model. The model words Ask answers, but a
+  rewrite that changes any number or name is discarded.
+- On the free Groq plan AI commentary lasts well under an hour of watching a day; later balls keep template lines.
 - Free LLM tiers allow far fewer calls than one per ball, so deliveries are batched and capped. Check your provider's
   current limits, or use a paid key and raise `LLM_DAILY_LIMIT`.
 

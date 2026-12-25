@@ -62,7 +62,7 @@ export function commentator(llm: Llm, opts: {
     schedule();
     if (!batch.length) return;
     const reply = parseJson<{ id: string; line: string }[]>(
-      await llm.chat(SYSTEM, JSON.stringify(batch.map(facts)), { background: true, timeoutMs: 8000, maxTokens: 1200 }));
+      await llm.chat(SYSTEM, JSON.stringify(batch.map(facts)), { purpose: 'commentary', timeoutMs: 10_000, maxTokens: 1500 }));
     if (!Array.isArray(reply)) return;
     for (const b of batch) {
       const line = reply.find(r => r?.id === `${b.matchId}:${b.seq}`)?.line?.trim();

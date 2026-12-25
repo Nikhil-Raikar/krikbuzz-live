@@ -10,6 +10,7 @@ export function Chat({ matchId, messages, session, needLogin, onReact }: {
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [checked, setChecked] = useState('');
   const list = useRef<HTMLOListElement>(null);
   const seen = useRef(0);
   useEffect(() => {
@@ -21,10 +22,11 @@ export function Chat({ matchId, messages, session, needLogin, onReact }: {
   async function send(value: string) {
     if (!session) return needLogin();
     if (!value.trim()) return;
-    setError('');
+    setError(''); setChecked('');
     try {
-      await api(`/matches/${matchId}/chat`, { token: session.token, body: { text: value } });
+      const r = await api(`/matches/${matchId}/chat`, { token: session.token, body: { text: value } });
       setText('');
+      setChecked(r.moderatedBy === 'ai' ? 'Checked by AI moderation' : 'Checked by word filter (AI unavailable)');
     } catch (err: any) { setError(err.message); }
   }
 
@@ -52,6 +54,7 @@ export function Chat({ matchId, messages, session, needLogin, onReact }: {
         <button>Send</button>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
+      {checked && !error && <p className="small muted" role="status">{checked}</p>}
     </div>
   );
 }
