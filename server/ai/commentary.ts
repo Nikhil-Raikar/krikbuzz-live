@@ -23,7 +23,7 @@ export function templateLine(b: Ball): string {
 }
 
 const facts = (b: Ball) => ({
-  seq: b.seq, over: ballLabel(b), bowler: b.bowler, batter: b.batter, runsOffBat: b.runs, extras: b.extras,
+  id: `${b.matchId}:${b.seq}`, over: ballLabel(b), bowler: b.bowler, batter: b.batter, runsOffBat: b.runs, extras: b.extras,
   extraType: b.extraType, wicket: b.wicket,
 });
 
@@ -41,13 +41,13 @@ export function validLine(b: Ball, line: string): boolean {
 
 const SYSTEM = `You are a lively cricket commentator. For each delivery write ONE line, under 18 words.
 Use only the facts given. Never mention scores, totals, records, history or any number that is not in that delivery's facts.
-Reply with JSON only: [{"seq": number, "line": string}]`;
+Reply with JSON only: [{"id": string, "line": string}]`;
 
 /**
  * Batches deliveries into one LLM call. Never awaited by the simulator, so it cannot delay the feed.
  */
 export function commentator(llm: Llm, opts: {
-  batchMs: number; shouldRun: () => boolean;
+  batchMs: number; shouldRun: (b: Ball) => boolean;
   onLine: (b: Ball, text: string) => Promise<void>;
 }) {
   let queue: Ball[] = [];
@@ -61,17 +61,17 @@ export function commentator(llm: Llm, opts: {
     queue = queue.slice(-8); // drop a backlog; those balls keep their template line
     schedule();
     if (!batch.length) return;
-    const reply = parseJson<{ seq: number; line: string }[]>(
+    const reply = parseJson<{ id: string; line: string }[]>(
       await llm.chat(SYSTEM, JSON.stringify(batch.map(facts)), { background: true, timeoutMs: 8000, maxTokens: 1200 }));
     if (!Array.isArray(reply)) return;
     for (const b of batch) {
-      const line = reply.find(r => r?.seq === b.seq)?.line?.trim();
+      const line = reply.find(r => r?.id === `${b.matchId}:${b.seq}`)?.line?.trim();
       if (line && validLine(b, line)) await opts.onLine(b, line);
     }
   }
   return {
     add(b: Ball) {
-      if (!llm.available() || !opts.shouldRun()) return;
+      if (!llm.available() || !opts.shouldRun(b)) return;
       queue.push(b);
       schedule();
     },

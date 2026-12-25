@@ -115,3 +115,22 @@ test('innings summary is produced when an innings ends', async () => {
   const s = (await app.call(M)).body.summaries[0];
   assert.equal(s.highlights.length, 3);
 });
+
+test('several live matches, history with player of the match', async () => {
+  const list = (await app.call('/api/matches')).body.matches;
+  assert.equal(list.filter((m: any) => m.status === 'live').length, 3);
+  const results = (await app.call('/api/history')).body.results;
+  assert.ok(results.length >= 6);
+  const { report } = (await app.call(`/api/history/${results[0].matchId}/${results[0].game}`)).body;
+  assert.ok(report.playerOfMatch.name && report.cards.length === 2 && report.insights.length >= 3);
+  assert.equal((await app.call('/api/matches/north/simulate', { outcome: '6' }, admin)).body.ball.matchId, 'north');
+});
+
+test('reactions reach everyone watching, with the sender name', async () => {
+  const c = listen(9999, m => m.some(x => x.type === 'reaction'));
+  await c.open;
+  await app.call(`${M}/react`, { kind: 'party' }, fan);
+  const r = (await c.result).find(x => x.type === 'reaction');
+  assert.equal(r.kind, 'party');
+  assert.equal(r.name, 'Fan');
+});

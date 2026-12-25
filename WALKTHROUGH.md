@@ -35,7 +35,7 @@ Measured so far: one local machine, up to 2,000 sockets. Nothing here has been t
 | Clients | Missed balls | Gaps or reordering | p99 delivery |
 | --- | --- | --- | --- |
 | 50 | 0 | 0 | 3 ms |
-| 500 | 0 | 0 | 25 ms |
-| 2,000 | 0 | 0 | about 1.1 s |
+| 500 | 0 | 0 | 20 ms |
+| 2,000 | 0 | 0 | about 0.7 to 1.1 s across runs |
 
 Re-run against your deployed link: `npm run loadtest -- https://your-app 50 30`.

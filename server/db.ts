@@ -21,6 +21,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS chat_match ON chat (match_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS summaries (match_id TEXT NOT NULL, game INTEGER NOT NULL, innings INTEGER NOT NULL,
      data TEXT NOT NULL, PRIMARY KEY (match_id, game, innings))`,
+  `CREATE TABLE IF NOT EXISTS results (match_id TEXT NOT NULL, game INTEGER NOT NULL, ended_at BIGINT NOT NULL,
+     data TEXT NOT NULL, PRIMARY KEY (match_id, game))`,
   `CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, match_id TEXT NOT NULL, data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
 ];

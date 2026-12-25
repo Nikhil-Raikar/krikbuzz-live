@@ -3,8 +3,8 @@ import { BUCKETS, openOver, type Ball } from '../../../shared/cricket';
 import { api, type Session } from '../api';
 import type { Extra, Row } from '../useMatch';
 
-export function Predict({ balls, extra, setExtra, rows, session, needLogin }: {
-  balls: Ball[]; extra: Extra; setExtra: (e: Extra) => void; rows: Row[] | null; session: Session | null; needLogin: () => void;
+export function Predict({ matchId, balls, extra, setExtra, rows, session, needLogin }: {
+  matchId: string; balls: Ball[]; extra: Extra; setExtra: (e: Extra) => void; rows: Row[] | null; session: Session | null; needLogin: () => void;
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -17,7 +17,7 @@ export function Predict({ balls, extra, setExtra, rows, session, needLogin }: {
     if (!session) return needLogin();
     setBusy(true); setError('');
     try {
-      const r = await api('/matches/demo/predictions', { token: session.token, body: { innings: open.innings, over: open.over, bucket } });
+      const r = await api(`/matches/${matchId}/predictions`, { token: session.token, body: { innings: open.innings, over: open.over, bucket } });
       setExtra({ ...extra, myPrediction: { bucket }, ai: extra.ai && { ...extra.ai, pick: r.aiPick } });
     } catch (e: any) { setError(e.message); }
     setBusy(false);
@@ -28,7 +28,7 @@ export function Predict({ balls, extra, setExtra, rows, session, needLogin }: {
   return (
     <>
       <div className="card">
-        <h3>Runs in over {open.over}{open.innings === 2 ? ' of the chase' : ''}?</h3>
+        <h3>Call the over: runs in over {open.over}{open.innings === 2 ? ' of the chase' : ''}?</h3>
         <p className="muted small">{last && !last.overEnd ? `Locks in about ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}` : 'Locks with the next ball'} · 10 pts exact, 3 pts one band off</p>
         <div className="buckets" role="group" aria-label="Choose a runs band">
           {BUCKETS.map(b => (

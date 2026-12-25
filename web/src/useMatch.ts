@@ -6,6 +6,7 @@ export interface ChatMsg { id: string; userId: string; name: string; text: strin
 export interface Summary { game: number; innings: number; title: string; highlights: string[]; narrative: string; source: string; result: string | null }
 export interface Row { rank: number; userId: string; name: string; points: number; correct: number; played: number; isAI: boolean }
 export interface CatchUp { balls: number; runs: number; wickets: number; fours: number; sixes: number }
+export interface Reaction { kind: string; userId: string; name: string }
 export type Status = 'loading' | 'live' | 'reconnecting' | 'offline' | 'error';
 export interface Extra {
   myPrediction: { bucket: string } | null;
@@ -14,7 +15,9 @@ export interface Extra {
 }
 
 /** Snapshot over REST, then a socket that always resumes from the last seq it saw. */
-export function useMatch(id: string, token: string | undefined) {
+export function useMatch(id: string, token: string | undefined, onReaction: (r: Reaction) => void) {
+  const reactionRef = useRef(onReaction);
+  reactionRef.current = onReaction;
   const [balls, setBalls] = useState<Ball[]>([]);
   const [status, setStatus] = useState<Status>('loading');
   const [chat, setChat] = useState<ChatMsg[]>([]);
@@ -24,7 +27,6 @@ export function useMatch(id: string, token: string | undefined) {
   const [viewers, setViewers] = useState(0);
   const [latest, setLatest] = useState<Ball | null>(null);
   const [catchUp, setCatchUp] = useState<CatchUp | null>(null);
-  const [burst, setBurst] = useState<{ n: number; counts: Record<string, number> }>({ n: 0, counts: {} });
   const seq = useRef(0);
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -80,7 +82,7 @@ export function useMatch(id: string, token: string | undefined) {
         else if (m.type === 'leaderboard') setLeaderboard(m.leaderboard);
         else if (m.type === 'summary') setSummaries(prev => [m.summary, ...prev].slice(0, 2));
         else if (m.type === 'hello') setViewers(m.viewers);
-        else if (m.type === 'reactions') setBurst(p => ({ n: p.n + 1, counts: m.counts }));
+        else if (m.type === 'reaction') reactionRef.current(m);
       };
       ws.onclose = () => {
         if (stopped) return;
@@ -136,7 +138,7 @@ export function useMatch(id: string, token: string | undefined) {
     return () => clearTimeout(t);
   }, [overKey, token, refresh]);
 
-  return { balls, status, chat, summaries, leaderboard, extra, setExtra, viewers, latest, catchUp, setCatchUp, burst, setChat };
+  return { balls, status, chat, summaries, leaderboard, extra, setExtra, viewers, latest, catchUp, setCatchUp };
 }
 
 function merge(a: ChatMsg[], b: ChatMsg[]) {

@@ -11,7 +11,7 @@ export async function fakeLlm() {
     req.on('end', () => {
       const [system, user] = JSON.parse(body).messages.map((m: any) => m.content);
       let content = 'nonsense';
-      if (system.startsWith('You are a lively')) content = JSON.stringify(JSON.parse(user).map((f: any) => ({ seq: f.seq, line: 'A lively moment out in the middle.' })));
+      if (system.startsWith('You are a lively')) content = JSON.stringify(JSON.parse(user).map((f: any) => ({ id: f.id, line: 'A lively moment out in the middle.' })));
       if (system.startsWith('You moderate')) content = JSON.stringify({ abusive: user.includes('subtle-insult') });
       if (system.startsWith('Classify')) content = '{"intent":"unsupported"}';
       res.setHeader('content-type', 'application/json');

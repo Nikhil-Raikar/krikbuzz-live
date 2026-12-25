@@ -18,6 +18,7 @@ export const config = {
   adminPassword: e.ADMIN_PASSWORD || '',
   commentaryBatchMs: Number(e.COMMENTARY_BATCH_MS || 8000),
   commentaryOnlyWhenWatched: e.COMMENTARY_ONLY_WHEN_WATCHED !== 'false',
+  seedHistory: e.SEED_HISTORY !== 'false',
   llmDailyLimit: Number(e.LLM_DAILY_LIMIT || 450),
   llmPerMinute: Number(e.LLM_PER_MINUTE || 12),
 };

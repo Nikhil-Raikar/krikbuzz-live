@@ -1,4 +1,5 @@
 import { TEAMS, attackOf, playerByName, type Player } from '../../shared/teams.ts';
+import { matchById, MATCHES } from '../../shared/matches.ts';
 import { MAX_OVERS, type Ball, type ExtraType, type Wicket } from '../../shared/cricket.ts';
 
 export type Rng = () => number;
@@ -33,8 +34,9 @@ export function nextDelivery(matchId: string, prev: Ball | null, rng: Rng = Math
   const game = !prev ? 1 : newGame ? prev.game + 1 : prev.game;
   const innings: 1 | 2 = newGame ? 1 : newInnings ? 2 : prev!.innings;
   // Teams take turns batting first.
-  const first = game % 2 === 1 ? 'MUM' : 'BLR';
-  const second = first === 'MUM' ? 'BLR' : 'MUM';
+  const [home, away] = (matchById(matchId) ?? MATCHES[0]).teams;
+  const first = game % 2 === 1 ? home : away;
+  const second = first === home ? away : home;
   const battingTeam = innings === 1 ? first : second;
   const bowlingTeam = innings === 1 ? second : first;
   const order = TEAMS[battingTeam].players;

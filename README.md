@@ -21,13 +21,31 @@ Any host that runs a Dockerfile with WebSockets. `render.yaml` is a starting blu
 Check your plan's idle-sleep and database-expiry limits: a sleeping server stops the demo match.
 Without `DATABASE_URL` data lives in a local SQLite file, which many hosts wipe on redeploy.
 
+## Screens
+
+- **Guest:** the live Coastal Derby (match id `demo`).
+- **Logged in:** a dashboard of live matches and past results. Pick a match to open its match centre.
+- **Past match:** result, player of the match, turning point, insights and a short or full scorecard.
+
+Three matches run at once (`demo`, `south`, `north`). On first boot two finished matches per fixture are simulated
+so history is not empty (`SEED_HISTORY=false` to skip).
+
+## Sounds and notifications
+
+- Four, six and wicket sounds are synthesised in the browser. Put your own `four.mp3`, `six.mp3` or `wicket.mp3`
+  in `web/public/sounds/` to replace them.
+- Web Push covers sixes and wickets for the match you last opened. If an app tab is open it plays the sound and the
+  system notification is silent. If the app is closed, the device plays its own tone: websites cannot change it.
+- Push needs https (or localhost), notification permission, and on iOS an app added to the home screen.
+  The bell menu has test buttons.
+
 ## Features
 
 - **Required:** auth with fan/admin roles, sequenced ball feed, replaying WebSocket, over predictions and leaderboard,
   moderated and rate-limited chat, AI commentary, Ask the match, responsive accessible UI.
 - **Good to have:** Redis pub/sub with simulator leader election, innings summary with 3 highlights.
 - **Bonus:** wicket push notifications, offline PWA scorecard, voice Ask (where the browser supports speech recognition).
-- **Extras:** Beat the AI, AI win meter and win worm, projected score, momentum, wagon wheel, runs per over,
+- **Extras:** meeting-style floating reactions, match history with player of the match, Beat the AI, AI win meter and win worm, projected score, momentum, wagon wheel, runs per over,
   "While you were away" catch-up, synthesised crowd roar and haptics, crowd reactions, admin simulator panel.
 
 ## API
@@ -38,17 +56,19 @@ Without `DATABASE_URL` data lives in a local SQLite file, which many hosts wipe 
 | POST `/api/auth/signup`, `/login` | none | `{ token, user }`; signup always creates a fan |
 | GET `/api/auth/me` | Bearer | current user |
 | GET `/api/matches`, `/api/matches/:id` | optional | list; snapshot with balls, open over, forecast, chat |
+| GET `/api/history`, `/api/history/:id/:game` | none | past results; full match report |
+| POST `/api/push/test` | Bearer | `{kind: six or wicket}` to your own devices |
 | GET `/api/matches/:id/balls?since=seq` | none | `{ balls }` after seq |
 | POST `/api/matches/:id/predictions` | Bearer | `{innings, over, bucket}`; 409 if locked or duplicate |
 | GET `/api/matches/:id/leaderboard` | none | |
 | POST `/api/matches/:id/chat` | Bearer | 422 abusive, 429 over 5 per 10 s |
 | POST `/api/matches/:id/ask` | Bearer | `{ answer, refused, intent, asOfSeq }` |
-| POST `/api/matches/:id/react` | Bearer | `{kind: fire, clap, shock or sad}` |
+| POST `/api/matches/:id/react` | Bearer | `{kind: clap, fire, party, bat, shock or sad}` |
 | POST `/api/matches/:id/simulate` | admin | `{action: ball, pause, resume or restart, outcome?}` |
 | GET `/api/push/key`, POST/DELETE `/api/matches/:id/push` | Bearer for subscribe | Web Push |
 
 WebSocket `/ws?matchId=demo&since=<seq>`: with `since`, replays every later ball in order, sends `synced`, then live.
-Without it, live only. Message types: `hello`, `ball`, `synced`, `commentary`, `chat`, `leaderboard`, `summary`, `reactions`.
+Without it, live only. Message types: `hello`, `ball`, `synced`, `commentary`, `chat`, `leaderboard`, `summary`, `reaction`, `result`.
 
 ## How it fits together
 
@@ -76,7 +96,9 @@ React PWA ──REST──▶ Express API ──▶ Postgres / SQLite
 
 ## Known limits
 
-- `since=0` returns the whole history, which grows by roughly 35,000 balls a day. Add pruning or paging for long runs.
+- Login is only required by the interface for choosing matches and history; those read APIs are public.
+
+- `since=0` returns the whole history, which grows by roughly 35,000 balls per match per day (about 100,000 with three matches). Add pruning or paging for long runs.
 - Access tokens last 7 days and are kept in `localStorage`; there is no refresh or revocation.
-- Push alerts cover every wicket and go out from the simulator instance; at scale they need a queue.
+- Push alerts cover every six and wicket and go out from the simulator instance; at scale they need a queue.
 - iOS delivers web push only to apps added to the home screen.

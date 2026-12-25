@@ -78,6 +78,24 @@ export function store(db: Db) {
     },
     async nextOpen(matchId: string) { return openOver(await s.lastBall(matchId)); },
 
+    async saveResult(r: { matchId: string; game: number; endedAt: number }) {
+      await db.query(`INSERT INTO results (match_id,game,ended_at,data) VALUES ($1,$2,$3,$4)
+        ON CONFLICT (match_id,game) DO UPDATE SET data=excluded.data`, [r.matchId, r.game, r.endedAt, JSON.stringify(r)]);
+    },
+    async results(limit = 30) {
+      const rows = await db.query('SELECT data FROM results ORDER BY ended_at DESC, match_id LIMIT $1', [limit]);
+      return rows.map((x: any) => JSON.parse(x.data));
+    },
+    async result(matchId: string, game: number) {
+      const r = await db.query('SELECT data FROM results WHERE match_id=$1 AND game=$2', [matchId, game]);
+      return r[0] ? JSON.parse(r[0].data) : null;
+    },
+    async myPoints(userId: string): Promise<Record<string, number>> {
+      const r = await db.query(
+        'SELECT match_id, CAST(SUM(points) AS INTEGER) AS points FROM predictions WHERE user_id=$1 AND points IS NOT NULL GROUP BY match_id', [userId]);
+      return Object.fromEntries(r.map((x: any) => [x.match_id, x.points]));
+    },
+
     async addChat(m: { id: string; matchId: string; userId: string; name: string; text: string; ts: number }) {
       await db.query('INSERT INTO chat (id,match_id,user_id,name,body,created_at) VALUES ($1,$2,$3,$4,$5,$6)',
         [m.id, m.matchId, m.userId, m.name, m.text, m.ts]);

@@ -1,49 +1,54 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Session } from '../api';
 import type { ChatMsg } from '../useMatch';
+import { REACTIONS } from './Reactions';
 
-const REACTIONS = { fire: '🔥', clap: '👏', shock: '😱', sad: '😭' } as const;
+const colour = (id: string) => `hsl(${[...id].reduce((t, c) => t + c.charCodeAt(0) * 7, 0) % 360} 70% 78%)`;
 
-export function Chat({ messages, session, needLogin, burst }: {
-  messages: ChatMsg[]; session: Session | null; needLogin: () => void; burst: { n: number; counts: Record<string, number> };
+export function Chat({ matchId, messages, session, needLogin, onReact }: {
+  matchId: string; messages: ChatMsg[]; session: Session | null; needLogin: () => void; onReact: (kind: string) => void;
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const list = useRef<HTMLOListElement>(null);
+  const seen = useRef(0);
   useEffect(() => {
     const el = list.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
+    if (el && (!seen.current || el.scrollHeight - el.scrollTop - el.clientHeight < 140)) el.scrollTop = el.scrollHeight;
+    seen.current = messages.length;
   }, [messages]);
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
+  async function send(value: string) {
     if (!session) return needLogin();
-    if (!text.trim()) return;
+    if (!value.trim()) return;
     setError('');
     try {
-      await api('/matches/demo/chat', { token: session.token, body: { text } });
+      await api(`/matches/${matchId}/chat`, { token: session.token, body: { text: value } });
       setText('');
     } catch (err: any) { setError(err.message); }
   }
-  const react = (kind: string) => session ? void api('/matches/demo/react', { token: session.token, body: { kind } }).catch(() => {}) : needLogin();
 
   return (
     <div className="card chat">
-      <h3>Fan chat</h3>
+      <h3>The stands</h3>
       <ol ref={list} aria-live="polite" aria-label="Messages" tabIndex={0}>
-        {!messages.length && <li className="empty-state">Quiet in the stands. Say something!</li>}
-        {messages.map(m => <li key={m.id} className={m.userId === session?.user.id ? 'me' : ''}><b>{m.name}</b> {m.text}</li>)}
-      </ol>
-      <div className="reactions">
-        {Object.entries(REACTIONS).map(([k, v]) => (
-          <button key={k} className="ghost" onClick={() => react(k)} aria-label={`React ${k}`}>
-            {v}{burst.counts[k] ? <span key={burst.n} className="float">+{burst.counts[k]}</span> : null}
-          </button>
+        {!messages.length && <li className="empty-state">The stands are quiet. Start the chant!</li>}
+        {messages.map(m => (
+          <li key={m.id} className={m.userId === session?.user.id ? 'me' : ''}>
+            <span className="avatar" style={{ background: colour(m.userId) }} aria-hidden="true">{m.name[0]?.toUpperCase()}</span>
+            <p><b>{m.name}</b>{m.text}</p>
+          </li>
         ))}
+      </ol>
+      <div className="reactions" role="group" aria-label="Send a reaction to everyone watching">
+        {Object.entries(REACTIONS).map(([k, v]) => <button key={k} onClick={() => onReact(k)} aria-label={`React ${k}`}>{v}</button>)}
       </div>
-      <form onSubmit={send} className="row">
+      <div className="chants">
+        {['What a shot! 🔥', 'Come on boys! 💪', 'Bowl him out! 🎳'].map(c => <button key={c} className="ghost" onClick={() => send(c)}>{c}</button>)}
+      </div>
+      <form onSubmit={e => { e.preventDefault(); void send(text); }} className="row">
         <label className="sr-only" htmlFor="msg">Message</label>
-        <input id="msg" value={text} maxLength={280} onChange={e => setText(e.target.value)} placeholder={session ? 'Cheer your team…' : 'Log in to chat'} />
+        <input id="msg" value={text} maxLength={280} onChange={e => setText(e.target.value)} placeholder={session ? 'Shout something…' : 'Log in to chat'} />
         <button>Send</button>
       </form>
       {error && <p className="error" role="alert">{error}</p>}

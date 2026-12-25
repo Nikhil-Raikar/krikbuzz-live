@@ -14,8 +14,8 @@ function Worm({ balls }: { balls: Ball[] }) {
       <svg viewBox={`0 -4 ${W} ${H + 8}`} role="img" aria-label="Win probability over the match">
         <line x1="0" x2={W} y1={H / 2} y2={H / 2} className="grid" />
         <line x1={W / 2} x2={W / 2} y1="0" y2={H} className="grid" />
-        <polyline points={pts.join(' ')} fill="none" stroke="var(--lime)" strokeWidth="2.5" strokeLinejoin="round" />
-        {balls.filter(b => b.wicket).map(b => <circle key={b.seq} cx={x(b)} cy={(1 - (b.battingTeam === first ? b.winProb : 1 - b.winProb)) * H} r="3" fill="var(--red)" />)}
+        <polyline points={pts.join(' ')} fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round" />
+        {balls.filter(b => b.wicket).map(b => <circle key={b.seq} cx={x(b)} cy={(1 - (b.battingTeam === first ? b.winProb : 1 - b.winProb)) * H} r="3" fill="var(--ball)" />)}
       </svg>
       <p className="muted small">Model estimate. Red dots are wickets.</p>
     </figure>
@@ -50,7 +50,7 @@ function Manhattan({ cards }: { cards: InningsCard[] }) {
       <svg viewBox="0 0 320 100" role="img" aria-label={`Runs per over: ${c.overs.map(o => o.runs).join(', ')}`}>
         {c.overs.map(o => (
           <g key={o.over}>
-            <rect x={(o.over - 1) * 16 + 2} width="12" y={90 - (o.runs / max) * 82} height={(o.runs / max) * 82} rx="2" fill={o.wickets ? 'var(--red)' : 'var(--lime)'} />
+            <rect x={(o.over - 1) * 16 + 2} width="12" y={90 - (o.runs / max) * 82} height={(o.runs / max) * 82} rx="2" fill={o.wickets ? 'var(--ball)' : 'var(--turf)'} />
             <text x={(o.over - 1) * 16 + 8} y="99" textAnchor="middle" className="tick">{o.over}</text>
           </g>
         ))}

@@ -1,5 +1,5 @@
 // Offline app shell. Network first for pages, cache first for hashed assets.
-const CACHE = 'kb-v1';
+const CACHE = 'kb-v2';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
     // Fonts are referenced from CSS, so they are cached on first use by the fetch handler.
@@ -25,10 +25,29 @@ self.addEventListener('fetch', e => {
       caches.match(e.request).then(hit => hit || (e.request.mode === 'navigate' ? caches.match('/') : Response.error()))));
   }
 });
-self.addEventListener('push', e => {
-  const d = e.data?.json() ?? { title: 'Krikbuzz Live', body: '' };
-  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, icon: '/icon-192.png', tag: 'wicket', renotify: true }));
+// Ask an open tab to play the real six / wicket sound; it answers whether it could.
+const askToPlay = (client, alert) => new Promise(resolve => {
+  const channel = new MessageChannel();
+  const timer = setTimeout(() => resolve(false), 800);
+  channel.port1.onmessage = e => { clearTimeout(timer); resolve(Boolean(e.data.played)); };
+  client.postMessage({ type: 'alert', alert }, [channel.port2]);
 });
+
+async function onPush(d) {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const played = (await Promise.all(windows.map(w => askToPlay(w, d)))).some(Boolean);
+  const tag = `kb-${d.matchId}-${d.seq}`;
+  await self.registration.showNotification(d.title, {
+    body: d.body, tag, icon: `/alert-${d.kind}.png`, badge: '/icon-192.png',
+    // The system sound only plays when no open tab could make the noise. ("vibrate" is not allowed with "silent".)
+    ...(played ? { silent: true } : { vibrate: d.kind === 'wicket' ? [200, 80, 200, 80, 400] : [80, 40, 80, 40, 200] }),
+  });
+  // Someone watching this very screen does not need a banner on top of it.
+  if (d.matchId !== 'test' && windows.some(w => w.visibilityState === 'visible'))
+    (await self.registration.getNotifications({ tag })).forEach(n => n.close());
+}
+
+self.addEventListener('push', e => { if (e.data) e.waitUntil(onPush(e.data.json())); });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => cs[0] ? cs[0].focus() : self.clients.openWindow('/')));

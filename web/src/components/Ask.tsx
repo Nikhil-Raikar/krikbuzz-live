@@ -4,7 +4,7 @@ import { api, type Session } from '../api';
 const SUGGESTIONS = ['Who is the top scorer?', 'How many runs do they need?', 'Who has the most wickets?', 'What happened in the last over?', 'What is the partnership?'];
 const Recognition: any = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
 
-export function Ask({ session, needLogin }: { session: Session | null; needLogin: () => void }) {
+export function Ask({ matchId, striker, session, needLogin }: { matchId: string; striker: string; session: Session | null; needLogin: () => void }) {
   const [q, setQ] = useState('');
   const [log, setLog] = useState<{ q: string; a: string; refused?: boolean }[]>([]);
   const [state, setState] = useState<'idle' | 'thinking' | 'listening'>('idle');
@@ -15,7 +15,7 @@ export function Ask({ session, needLogin }: { session: Session | null; needLogin
     if (!question.trim()) return;
     setState('thinking'); setError('');
     try {
-      const r = await api('/matches/demo/ask', { token: session.token, body: { question } });
+      const r = await api(`/matches/${matchId}/ask`, { token: session.token, body: { question } });
       setLog(l => [{ q: question, a: r.answer, refused: r.refused }, ...l].slice(0, 20));
       setQ('');
       if (spoken && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(r.answer)); }
@@ -41,7 +41,7 @@ export function Ask({ session, needLogin }: { session: Session | null; needLogin
       <div className="suggestions">{SUGGESTIONS.map(s => <button key={s} className="ghost" onClick={() => ask(s)}>{s}</button>)}</div>
       <form className="row" onSubmit={e => { e.preventDefault(); void ask(q); }}>
         <label className="sr-only" htmlFor="q">Your question</label>
-        <input id="q" value={q} maxLength={200} onChange={e => setQ(e.target.value)} placeholder="How is Ishaan Nair doing?" />
+        <input id="q" value={q} maxLength={200} onChange={e => setQ(e.target.value)} placeholder={`How is ${striker} doing?`} />
         {Recognition && <button type="button" className="ghost" onClick={listen} aria-label="Ask by voice">{state === 'listening' ? '🔴' : '🎙️'}</button>}
         <button disabled={state === 'thinking'}>{state === 'thinking' ? '…' : 'Ask'}</button>
       </form>

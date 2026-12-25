@@ -1,159 +1,82 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildCards } from '../../shared/cricket';
+import { useCallback, useEffect, useState } from 'react';
+import { matchById } from '../../shared/matches';
 import { api, session as stored, type Session } from './api';
-import { useMatch } from './useMatch';
-import { roar, unlockAudio } from './fx';
-import { Hero } from './components/Hero';
-import { Feed } from './components/Feed';
-import { Scorecard } from './components/Insights';
-import { Predict } from './components/Predict';
-import { Chat } from './components/Chat';
-import { Ask } from './components/Ask';
+import type { Status } from './useMatch';
+import { unlockAudio } from './fx';
+import { listenForPush } from './alerts';
+import { MatchCentre } from './components/MatchCentre';
+import { Dashboard } from './components/Dashboard';
+import { Report } from './components/Report';
 import { AuthDialog } from './components/Auth';
+import { AlertsDialog } from './components/Alerts';
+import { FloatingLayer, useFloating } from './components/Reactions';
 
-const TABS = ['Live', 'Scorecard', 'Predict', 'Chat', 'Ask'] as const;
-type Tab = (typeof TABS)[number];
-
-const b64 = (s: string) => Uint8Array.from(atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const readAlerts = () => { try { return localStorage.getItem('kb.alerts') === 'on'; } catch { return false; } };
 
 export function App() {
   const [session, setSession] = useState<Session | null>(stored.load);
   const [login, setLogin] = useState(false);
-  const [tab, setTab] = useState<Tab>('Live');
-  const [sound, setSound] = useState(false);
-  const [alerts, setAlerts] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [flash, setFlash] = useState<{ seq: number; kind: 'four' | 'six' | 'wicket' } | null>(null);
-  const [wide, setWide] = useState(() => matchMedia('(min-width: 900px)').matches);
-  const m = useMatch('demo', session?.token);
-  const cards = useMemo(() => buildCards(m.balls), [m.balls]);
-  const soundRef = useRef(sound);
-  soundRef.current = sound;
+  const [settings, setSettings] = useState(false);
+  const [alerts, setAlertsState] = useState(readAlerts);
+  const [hash, setHash] = useState(location.hash);
+  const [toast, setToast] = useState('');
+  const [live, setLive] = useState<{ status: Status; viewers: number }>({ status: 'loading', viewers: 0 });
+  const floating = useFloating();
 
   useEffect(() => {
-    const q = matchMedia('(min-width: 900px)');
-    const on = () => setWide(q.matches);
-    q.addEventListener('change', on);
-    return () => q.removeEventListener('change', on);
+    const onHash = () => { setHash(location.hash); scrollTo(0, 0); };
+    addEventListener('hashchange', onHash);
+    // Browsers keep audio locked until the first tap.
+    const unlock = () => unlockAudio();
+    addEventListener('pointerdown', unlock, { once: true });
+    addEventListener('keydown', unlock, { once: true });
+    const off = listenForPush(a => { setToast(`${a.title}. ${a.body}`); setTimeout(() => setToast(''), 4000); });
+    return () => { removeEventListener('hashchange', onHash); off(); };
   }, []);
-  useEffect(() => {
-    const b = m.latest;
-    const kind = !b ? null : b.wicket ? 'wicket' : b.runs === 6 ? 'six' : b.runs === 4 ? 'four' : null;
-    if (!kind) return;
-    setFlash({ seq: b!.seq, kind });
-    if (soundRef.current) roar(kind);
-    const t = setTimeout(() => setFlash(null), 1600);
-    return () => clearTimeout(t);
-  }, [m.latest]);
   // A stored token may have expired.
   useEffect(() => {
     if (session) api('/auth/me', { token: session.token }).catch(e => { if (e.status === 401) save(null); });
   }, []);
 
-  const save = (s: Session | null) => { stored.save(s); setSession(s); };
+  const save = (s: Session | null) => { stored.save(s); setSession(s); location.hash = ''; };
+  const setAlerts = (on: boolean) => { setAlertsState(on); try { localStorage.setItem('kb.alerts', on ? 'on' : 'off'); } catch { /* private mode */ } };
   const needLogin = () => setLogin(true);
+  const onStatus = useCallback((status: Status, viewers: number) => setLive({ status, viewers }), []);
 
-  async function toggleAlerts() {
-    if (!session) return needLogin();
-    try {
-      if (!('PushManager' in window)) throw new Error('This browser does not support push alerts. On iPhone, add the app to your home screen first.');
-      const reg = await navigator.serviceWorker.ready;
-      const current = await reg.pushManager.getSubscription();
-      if (alerts && current) {
-        await api('/matches/demo/push', { method: 'DELETE', token: session.token, body: { endpoint: current.endpoint } });
-        await current.unsubscribe();
-        setAlerts(false);
-        return setNotice('Wicket alerts off');
-      }
-      if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked in your browser settings');
-      const { key } = await api('/push/key');
-      const sub = current ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) }));
-      await api('/matches/demo/push', { token: session.token, body: { subscription: sub.toJSON() } });
-      setAlerts(true);
-      setNotice('Wicket alerts on');
-    } catch (e: any) { setNotice(e.message); }
-  }
-
-  const onTabKey = (e: React.KeyboardEvent, tabs: readonly Tab[], active: Tab) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = tabs[(tabs.indexOf(active) + step + tabs.length) % tabs.length];
-    setTab(next);
-    document.getElementById(`tab-${next}`)?.focus();
-  };
-
-  const tabs = wide ? TABS.filter(t => t !== 'Live') : TABS;
-  const active = wide && tab === 'Live' ? 'Scorecard' : tab;
-  const panel = (t: Tab) =>
-    t === 'Live' ? <Feed balls={m.balls} summaries={m.summaries} />
-      : t === 'Scorecard' ? <Scorecard balls={m.balls} cards={cards} />
-        : t === 'Predict' ? <Predict balls={m.balls} extra={m.extra} setExtra={m.setExtra} rows={m.leaderboard} session={session} needLogin={needLogin} />
-          : t === 'Chat' ? <Chat messages={m.chat} session={session} needLogin={needLogin} burst={m.burst} />
-            : <Ask session={session} needLogin={needLogin} />;
+  // Guests get the live derby. Fans who log in choose from the dashboard.
+  const [, page, arg, game] = hash.split('/');
+  const view = !session ? { name: 'match' as const, id: 'demo' }
+    : page === 'match' && matchById(arg)?.status === 'live' ? { name: 'match' as const, id: arg }
+      : page === 'history' && matchById(arg) ? { name: 'report' as const, id: arg }
+        : { name: 'home' as const, id: 'demo' };
 
   return (
     <>
-      <a href="#main" className="skip">Skip to content</a>
+      <a href="#main" className="skip" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="top">
-        <span className="brand">KRIK<b>BUZZ</b></span>
-        <span className={`status ${m.status}`} role="status">
-          {m.status === 'live' ? `LIVE · ${m.viewers} in` : m.status === 'loading' ? 'Connecting…' : m.status === 'reconnecting' ? 'Reconnecting…' : m.status === 'offline' ? 'Offline · saved score' : 'Retrying…'}
-        </span>
-        <button className="icon" aria-pressed={sound} aria-label="Crowd sound" onClick={() => { unlockAudio(); setSound(!sound); }}>{sound ? '🔊' : '🔇'}</button>
-        <button className="icon" aria-pressed={alerts} aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts ? '🔔' : '🔕'}</button>
-        {session
-          ? <button className="ghost small" onClick={() => { save(null); m.setExtra({ ...m.extra, myPrediction: null }); }} title={session.user.email}>Log out</button>
+        {session && view.name !== 'home' && <a href="#/" className="back" aria-label="All matches">‹</a>}
+        <a href="#/" className="brand"><span aria-hidden="true" className="logo" />Krikbuzz</a>
+        {view.name === 'match' && (
+          <span className={`status ${live.status}`} role="status">
+            {live.status === 'live' ? `LIVE, ${live.viewers} in` : live.status === 'loading' ? 'Connecting…' : live.status === 'offline' ? 'Offline, saved score' : 'Reconnecting…'}
+          </span>
+        )}
+        <button className="icon push" aria-label="Sounds and alerts" onClick={() => setSettings(true)}>{alerts ? '🔔' : '🔕'}</button>
+        {session ? <button className="small ghost" onClick={() => save(null)} title={session.user.email}>Log out</button>
           : <button className="small" onClick={needLogin}>Log in</button>}
       </header>
-      {notice && <p className="notice" role="status">{notice} <button className="link" onClick={() => setNotice('')}>Dismiss</button></p>}
-      {m.catchUp && (
-        <p className="notice" role="status">
-          <b>While you were away:</b> {m.catchUp.balls} balls, {m.catchUp.runs} runs, {m.catchUp.wickets} wickets, {m.catchUp.fours}×4, {m.catchUp.sixes}×6
-          <button className="link" onClick={() => m.setCatchUp(null)}>Got it</button>
-        </p>
-      )}
-      {session?.user.role === 'admin' && <Admin token={session.token} />}
-      <main id="main">
-        {!m.balls.length ? (
-          m.status === 'error' || m.status === 'offline'
-            ? <div className="empty-state card" role="alert"><p>Can’t reach the ground right now. Retrying automatically.</p><button onClick={() => location.reload()}>Retry now</button></div>
-            : <div aria-busy="true" aria-label="Loading match"><div className="skeleton tall" /><div className="skeleton" /><div className="skeleton" /></div>
-        ) : (
-          <div className="layout">
-            <div className="left">
-              <Hero balls={m.balls} cards={cards} projected={m.extra.projected} />
-              {wide && <Feed balls={m.balls} summaries={m.summaries} />}
-            </div>
-            <div className="right">
-              <div role="tablist" aria-label="Match sections" className="tabs">
-                {tabs.map(t => (
-                  <button key={t} id={`tab-${t}`} role="tab" aria-selected={active === t} aria-controls="panel" tabIndex={active === t ? 0 : -1}
-                    onClick={() => setTab(t)} onKeyDown={e => onTabKey(e, tabs, active)}>{t}</button>
-                ))}
-              </div>
-              <div id="panel" role="tabpanel" aria-labelledby={`tab-${active}`}>{panel(active)}</div>
-            </div>
-          </div>
+      <main id="main" tabIndex={-1}>
+        {!session && (
+          <p className="guest">You’re watching as a guest. <button className="link" onClick={needLogin}>Log in</button> to pick any match, predict, chat and see past results.</p>
         )}
+        {view.name === 'match' ? <MatchCentre key={view.id} id={view.id} session={session} alerts={alerts} needLogin={needLogin} onStatus={onStatus} launch={floating.launch} />
+          : view.name === 'report' ? <Report key={`${arg}.${game}`} matchId={arg} game={game} />
+            : <Dashboard session={session!} />}
       </main>
-      {flash && <div key={flash.seq} className={`flash ${flash.kind}`} aria-hidden="true"><span>{flash.kind === 'wicket' ? 'WICKET!' : flash.kind === 'six' ? 'SIX!' : 'FOUR!'}</span></div>}
+      <FloatingLayer items={floating.items} />
+      {toast && <p className="toast" role="status">{toast}</p>}
+      {settings && <AlertsDialog session={session} matchId={view.id} alerts={alerts} setAlerts={setAlerts} needLogin={needLogin} onClose={() => setSettings(false)} />}
       {login && !session && <AuthDialog onClose={() => setLogin(false)} onDone={s => { save(s); setLogin(false); }} />}
     </>
-  );
-}
-
-function Admin({ token }: { token: string }) {
-  const [msg, setMsg] = useState('');
-  const run = (body: object) => api('/matches/demo/simulate', { token, body }).then(() => setMsg('Done'), e => setMsg(e.message));
-  return (
-    <details className="admin card">
-      <summary>Admin · simulator</summary>
-      {['4', '6', 'W', 'wide'].map(o => <button key={o} className="ghost" onClick={() => run({ action: 'ball', outcome: o })}>Bowl {o}</button>)}
-      <button className="ghost" onClick={() => run({ action: 'pause' })}>Pause 60s</button>
-      <button className="ghost" onClick={() => run({ action: 'resume' })}>Resume</button>
-      <button className="ghost" onClick={() => run({ action: 'restart' })}>New match</button>
-      <span role="status">{msg}</span>
-    </details>
   );
 }
